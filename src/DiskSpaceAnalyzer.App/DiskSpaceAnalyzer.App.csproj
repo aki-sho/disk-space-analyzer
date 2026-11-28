@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>DiskSpaceAnalyzer</AssemblyName>
+    <RootNamespace>DiskSpaceAnalyzer.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources\App.ico</ApplicationIcon>
+    <DeploymentMode Condition="'$(DeploymentMode)' == ''">Installed</DeploymentMode>
+    <SatelliteResourceLanguages>ja;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DiskSpaceAnalyzer.Core\DiskSpaceAnalyzer.Core.csproj" />
+    <AssemblyMetadata Include="DeploymentMode" Value="$(DeploymentMode)" />
+    <EmbeddedResource Include="Resources\Notices.txt" />
+    <Resource Include="Resources\App.ico" />
+  </ItemGroup>
+  <Target Name="ValidateDeploymentMode" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(DeploymentMode)' != 'Installed' and '$(DeploymentMode)' != 'Portable' and '$(DeploymentMode)' != 'SingleExe'" Text="Unknown DeploymentMode." />
+  </Target>
+</Project>
