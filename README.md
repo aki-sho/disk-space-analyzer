@@ -49,7 +49,15 @@ pwsh -File scripts/publish.ps1
 
 テストの `--ui` オプションは専用の非表示デスクトップで画面を検証します。`--benchmark 100000` は検証用フォルダー内に10万件のファイルを作成し、標準スキャンの集計終了までを5回計測してから片付けます。`--packages <配布先>` は7-Zipでセットアップの中身を取り出し、3形式の実行ファイルを専用デスクトップで起動して同じデータを分析します。
 
-## 通知 API の配備
+## ロリポップでの通知 API の配備
+
+1. PHP 8.2 以降と `mbstring`・`openssl` が有効な環境で、`composer --working-dir=feedback/php install --no-dev --prefer-dist --no-plugins --no-scripts` を実行します。
+2. `feedback/php/feedback.php` を `web/feedback-api/` に設置します。`web` と同じ階層に `disk-space-analyzer-feedback/` を作成し、権限を `0700` にします。Composer が生成した `vendor/` と、`sender`・`recipient`・`username`・`password` を持つ `smtp.json` をこの非公開ディレクトリに配置します。設定ファイルの権限は `0600` にします。`password` は空白を除いたアプリケーションパスワードです。
+3. HTTPS の `feedback.php` から Gmail の SMTP に STARTTLS（587 番）で接続して送信できることを確認し、[feedback/endpoint.json](feedback/endpoint.json) の `url` に公開 URL を設定して `main` に反映します。配布済みのアプリは送信時に接続先を取得します。
+
+送信の試行は接続元ごとに10分間で4件、全体で1時間に30件までです。同じ接続元から同じ内容を3分以内に送ると抑止します。制限の状態は非公開ディレクトリに保存されます。
+
+## ASP.NET Core での通知 API の配備
 
 1. `dotnet publish src/DiskSpaceAnalyzer.Feedback -c Release -o feedback-server` でサーバー用ファイルを生成します。.NET 10 の ASP.NET Core が動作するホストで `dotnet DiskSpaceAnalyzer.Feedback.dll` を起動し、`POST /api/feedback` を HTTPS で公開します。ホストから `smtp.gmail.com:587` に接続できるようにします。SMTP は STARTTLS を使用します。
 2. ホスティング側のシークレット設定で `FeedbackMail__Sender`、`FeedbackMail__Recipient`、`FeedbackMail__UserName` に指定のアドレスを設定し、`FeedbackMail__AppPassword` にアプリケーションパスワードを設定します。リバース プロキシを使う場合は `X-Forwarded-Proto` と `X-Forwarded-For` をプロキシ側で設定し、ループバック以外の信頼するプロキシは `TrustedProxies__0` などに IP アドレスを指定します。送信制限の上限はサーバーのプロセス単位で適用されます。

@@ -5,3 +5,5 @@ artifacts/
 **/obj/
 .vs/
 *.user
+feedback/php/vendor/
+feedback/php/smtp.json

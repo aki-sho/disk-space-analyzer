@@ -1,0 +1,10 @@
+{
+  "name": "disk-space-analyzer/feedback-api",
+  "description": "SMTP notifications for the Disk Space Analyzer feedback API",
+  "require": {
+    "php": ">=8.2",
+    "ext-mbstring": "*",
+    "ext-openssl": "*",
+    "phpmailer/phpmailer": "^7.5"
+  }
+}
