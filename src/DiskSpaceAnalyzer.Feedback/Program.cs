@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Mail;
 using System.Text;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -38,17 +39,20 @@ app.MapPost("/api/feedback", async (FeedbackReport report, HttpContext context) 
 {
     if (!context.Request.IsHttps) return Results.BadRequest();
     string? message = report.Message?.Trim();
+    string? softwareName = OptionalLabel(report.SoftwareName, "Disk Space Analyzer");
+    string? category = OptionalLabel(report.Category, "未分類");
     if (report.Type is not ("bug" or "feedback") || !IsSingleLine(report.Version, 80)
-        || !IsSingleLine(report.Environment, 256) || string.IsNullOrEmpty(message) || message.Length > 4000)
+        || !IsSingleLine(report.Environment, 256) || softwareName == null || category == null
+        || string.IsNullOrEmpty(message) || message.Length > 4000)
         return Results.BadRequest();
 
-    string category = report.Type == "bug" ? "不具合報告" : "ご意見・ご要望";
+    string reportType = report.Type == "bug" ? "不具合報告" : "ご意見・ご要望";
     var receivedAt = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(9));
     using var mail = new MailMessage(sender, recipient)
     {
-        Subject = $"【{category}】Disk Space Analyzer",
+        Subject = $"【{reportType}】{softwareName}",
         SubjectEncoding = Encoding.UTF8,
-        Body = $"送信日時  {receivedAt:yyyy-MM-dd HH:mm:ss zzz}\nソフトウェア名  Disk Space Analyzer\nバージョン  {report.Version}\n利用環境  {report.Environment}\n\n{message}",
+        Body = $"送信日時  {receivedAt:yyyy-MM-dd HH:mm:ss zzz}\nソフトウェア名  {softwareName}\n分類  {category}\nバージョン  {report.Version}\n利用環境  {report.Environment}\n\n{message}",
         BodyEncoding = Encoding.UTF8
     };
     using var smtp = new SmtpClient("smtp.gmail.com", 587) { EnableSsl = true, Credentials = new NetworkCredential(username, password) };
@@ -70,6 +74,14 @@ app.MapPost("/api/feedback", async (FeedbackReport report, HttpContext context) 
 app.Run();
 
 static bool IsSingleLine(string? value, int maxLength) =>
-    !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength && !value.Any(char.IsControl);
+    !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength && !value.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
 
-internal sealed record FeedbackReport(string? Type, string? Version, string? Environment, string? Message);
+static string? OptionalLabel(JsonElement input, string fallback)
+{
+    if (input.ValueKind == JsonValueKind.Undefined) return fallback;
+    string? value = input.ValueKind == JsonValueKind.String ? input.GetString() : null;
+    return IsSingleLine(value, 80) ? value!.Trim() : null;
+}
+
+internal sealed record FeedbackReport(string? Type, string? Version, string? Environment, string? Message,
+    JsonElement SoftwareName = default, JsonElement Category = default);

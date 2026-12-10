@@ -13,6 +13,8 @@ const MAX_REQUEST_BYTES = 32768;
 const PER_IP_WINDOW = 600;
 const GLOBAL_WINDOW = 3600;
 const DUPLICATE_WINDOW = 180;
+const DEFAULT_SOFTWARE_NAME = 'Disk Space Analyzer';
+const DEFAULT_CATEGORY = '未分類';
 
 if (!in_array(strtolower($_SERVER['HTTPS'] ?? ''), ['on', '1'], true)) {
     respond(400);
@@ -45,6 +47,13 @@ if (!is_array($report) || !in_array($report['type'] ?? null, ['bug', 'feedback']
     || !is_string($report['message'] ?? null)) {
     respond(400);
 }
+foreach (['softwareName' => DEFAULT_SOFTWARE_NAME, 'category' => DEFAULT_CATEGORY] as $field => $fallback) {
+    $value = array_key_exists($field, $report) ? $report[$field] : $fallback;
+    if (!isSingleLine($value, 80)) {
+        respond(400);
+    }
+    $report[$field] = trim($value);
+}
 $message = trim($report['message']);
 if (preg_match('/[^\p{Z}\s]/u', $message) !== 1 || str_contains($message, "\0") || utf16Length($message) > 4000) {
     respond(400);
@@ -54,7 +63,12 @@ umask(0077);
 $private = dirname(__DIR__, 2) . '/disk-space-analyzer-feedback';
 $address = filter_var($_SERVER['REMOTE_ADDR'] ?? '', FILTER_VALIDATE_IP) ?: 'unknown';
 $client = hash('sha256', $address);
-$fingerprint = hash('sha256', implode("\0", [$report['type'], $report['version'], $report['environment'], $message]));
+$fingerprintFields = [$report['type'], $report['version'], $report['environment'], $message];
+if ($report['softwareName'] !== DEFAULT_SOFTWARE_NAME || $report['category'] !== DEFAULT_CATEGORY) {
+    $fingerprintFields[] = $report['softwareName'];
+    $fingerprintFields[] = $report['category'];
+}
+$fingerprint = hash('sha256', implode("\0", $fingerprintFields));
 try {
     if (!is_readable($private . '/smtp.json') || !is_readable($private . '/vendor/autoload.php')) {
         respond(503);
@@ -68,7 +82,7 @@ try {
     respond(204);
 } catch (Throwable) {
     // SMTP diagnostics may contain envelope addresses. Use a fixed log message.
-    error_log('Disk Space Analyzer feedback could not be delivered.');
+    error_log('Feedback email delivery could not be confirmed.');
     respond(503);
 }
 
@@ -143,7 +157,7 @@ function sendReport(string $private, array $report, string $message): void
 {
     require_once $private . '/vendor/autoload.php';
     $settings = json_decode(file_get_contents($private . '/smtp.json'), true, 8, JSON_THROW_ON_ERROR);
-    $category = $report['type'] === 'bug' ? '不具合報告' : 'ご意見・ご要望';
+    $reportType = $report['type'] === 'bug' ? '不具合報告' : 'ご意見・ご要望';
     $receivedAt = new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo'));
 
     $mail = new PHPMailer(true);
@@ -160,9 +174,10 @@ function sendReport(string $private, array $report, string $message): void
     $mail->Encoding = PHPMailer::ENCODING_BASE64;
     $mail->setFrom($settings['sender']);
     $mail->addAddress($settings['recipient']);
-    $mail->Subject = '【' . $category . '】Disk Space Analyzer';
+    $mail->Subject = '【' . $reportType . '】' . $report['softwareName'];
     $mail->Body = '送信日時  ' . $receivedAt->format('Y-m-d H:i:s P') . "\n"
-        . "ソフトウェア名  Disk Space Analyzer\n"
+        . 'ソフトウェア名  ' . $report['softwareName'] . "\n"
+        . '分類  ' . $report['category'] . "\n"
         . 'バージョン  ' . $report['version'] . "\n"
         . '利用環境  ' . $report['environment'] . "\n\n" . $message;
     $mail->send();

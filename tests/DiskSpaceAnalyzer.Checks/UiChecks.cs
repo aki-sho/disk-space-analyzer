@@ -114,10 +114,12 @@ internal static class UiChecks
             WithDialog(dialog, () => Click(Find<Button>(dialog, "ActionButton")), notices =>
                 Program.Require(Find<TextBox>(notices, "Body").Text.Contains("The MIT License"), "about opens the embedded third-party notices"));
         });
-        Open(Find<MenuItem>(owner, "BugMenuItem"), dialog =>
-            Program.Require(Equals(Find<TextBlock>(dialog, "Heading").Text, "不具合報告"), "bug report opens from the help menu"));
-        Open(Find<MenuItem>(owner, "FeedbackMenuItem"), dialog =>
-            Program.Require(Equals(Find<TextBlock>(dialog, "Heading").Text, "ご意見・ご要望"), "feedback opens from the help menu"));
+        Open(Find<MenuItem>(owner, "BugMenuItem"), dialog => CheckCategories(dialog, "不具合報告",
+            ["未選択", "起動・終了時の不具合", "機能・処理の不具合", "画面表示の不具合", "操作時の不具合",
+                "動作遅延・フリーズ", "強制終了・クラッシュ", "インストール・アップデート", "その他"]));
+        Open(Find<MenuItem>(owner, "FeedbackMenuItem"), dialog => CheckCategories(dialog, "ご意見・ご要望",
+            ["未選択", "新機能の追加", "既存機能の改善", "画面デザインの改善", "操作性の改善",
+                "処理速度・性能の改善", "対応環境の拡充", "操作マニュアルの改善", "その他"]));
 
         var handler = new FeedbackHandler();
         using var client = new HttpClient(handler);
@@ -127,23 +129,50 @@ internal static class UiChecks
             var send = Find<Button>(dialog, "SendButton");
             var input = Find<TextBox>(dialog, "MessageInput");
             var status = Find<TextBlock>(dialog, "Status");
+            var categories = Find<ComboBox>(dialog, "CategoryInput");
             Click(send);
-            Program.Require(status.Text.Contains("入力してください") && handler.Posts == 0, "empty report stays local");
+            Program.Require(!send.IsEnabled && handler.Posts == 0, "empty report stays local");
             input.Text = "起動時に表示がずれます。";
+            Program.Require(!send.IsEnabled, "text alone cannot be submitted");
+            categories.SelectedItem = "画面表示の不具合";
+            Program.Require(send.IsEnabled, "valid classification and details enable Send");
             Click(send);
             Wait(() => handler.Posts == 1, "client fetches the public endpoint and submits a report");
             Click(send);
-            Program.Require(!send.IsEnabled && handler.Posts == 1, "concurrent clicks do not submit a duplicate");
+            Program.Require(!send.IsEnabled && !categories.IsEnabled && input.IsReadOnly && handler.Posts == 1,
+                "sending locks the controls and prevents duplicate submissions");
             handler.FirstResult.SetResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
             Wait(() => status.Text.Contains("上限"), "rate limit appears in the report form");
-            Program.Require(send.IsEnabled && input.Text == "起動時に表示がずれます。", "failed report preserves editable text for retry");
+            Program.Require(send.IsEnabled && categories.IsEnabled && Equals(categories.SelectedItem, "画面表示の不具合")
+                && input.Text == "起動時に表示がずれます。" && !input.IsReadOnly, "failed report preserves classification and editable details for retry");
             Capture(dialog, Path.Combine(output, "feedback-error.png"));
             Click(send);
             Wait(() => status.Text == "送信しました。", "successful report is acknowledged");
-            Program.Require(input.IsReadOnly && !send.IsEnabled && handler.Posts == 2, "successful report cannot be resubmitted");
+            Program.Require(input.IsReadOnly && !categories.IsEnabled && !send.IsEnabled && handler.Posts == 2 &&
+                Equals(Find<Button>(dialog, "CancelButton").Content, "閉じる"), "successful report can only be closed");
         });
 
         void Open(MenuItem item, Action<Window> check) => WithDialog(owner, () => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)), check);
+    }
+
+    private static void CheckCategories(Window dialog, string title, string[] expectedCategories)
+    {
+        var categories = Find<ComboBox>(dialog, "CategoryInput");
+        var input = Find<TextBox>(dialog, "MessageInput");
+        var send = Find<Button>(dialog, "SendButton");
+        Program.Require(Find<TextBlock>(dialog, "Heading").Text == title && categories.Items.Cast<string>().SequenceEqual(expectedCategories),
+            $"{title} opens with the required categories in order");
+        Program.Require(categories.SelectedIndex == 0 && !send.IsEnabled && Equals(Find<Button>(dialog, "CancelButton").Content, "キャンセル"),
+            $"{title} starts unselected with Send disabled");
+        categories.SelectedIndex = 1;
+        input.Text = " \t\r\n 　";
+        Program.Require(!send.IsEnabled, $"{title} requires details beyond whitespace");
+        dialog.Width = dialog.MinWidth;
+        dialog.Height = dialog.MinHeight;
+        dialog.UpdateLayout();
+        Program.Require(input.ActualHeight > 70 && categories.ActualWidth > 300 &&
+            send.TranslatePoint(new Point(send.ActualWidth, send.ActualHeight), dialog).Y <= dialog.ActualHeight,
+            $"{title} fits at minimum window size");
     }
 
     private static void WithDialog(Window owner, Action open, Action<Window> check)
@@ -174,7 +203,8 @@ internal static class UiChecks
             }
             using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             var report = json.RootElement;
-            Program.Require(report.EnumerateObject().Count() == 4 && report.GetProperty("type").GetString() == "bug" &&
+            Program.Require(report.EnumerateObject().Count() == 6 && report.GetProperty("type").GetString() == "bug" &&
+                report.GetProperty("softwareName").GetString() == "Disk Space Analyzer" && report.GetProperty("category").GetString() == "画面表示の不具合" &&
                 report.GetProperty("version").GetString() == HelpTopics.Version && report.GetProperty("environment").GetString()!.Contains("ポータブル版") &&
                 report.GetProperty("message").GetString() == "起動時に表示がずれます。", "report POST sends only the documented data");
             return ++Posts == 1 ? await FirstResult.Task.WaitAsync(cancellationToken) : new(HttpStatusCode.NoContent);

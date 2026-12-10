@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace DiskSpaceAnalyzer.App;
 
-internal sealed record FeedbackReport(string Type, string Version, string Environment, string Message);
+internal sealed record FeedbackReport(string SoftwareName, string Type, string Category, string Version, string Environment, string Message);
 
 internal sealed class FeedbackClient(Uri? endpoint, HttpClient http)
 {

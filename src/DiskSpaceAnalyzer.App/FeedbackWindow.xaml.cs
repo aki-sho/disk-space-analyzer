@@ -4,10 +4,23 @@ namespace DiskSpaceAnalyzer.App;
 
 public partial class FeedbackWindow : Window
 {
+    private static readonly string[] BugCategories =
+    [
+        "未選択", "起動・終了時の不具合", "機能・処理の不具合", "画面表示の不具合", "操作時の不具合",
+        "動作遅延・フリーズ", "強制終了・クラッシュ", "インストール・アップデート", "その他"
+    ];
+
+    private static readonly string[] FeedbackCategories =
+    [
+        "未選択", "新機能の追加", "既存機能の改善", "画面デザインの改善", "操作性の改善",
+        "処理速度・性能の改善", "対応環境の拡充", "操作マニュアルの改善", "その他"
+    ];
+
     private readonly FeedbackClient _client;
     private readonly string _type;
     private readonly string _environment;
     private CancellationTokenSource? _sending;
+    private bool _sent;
 
     internal FeedbackWindow(Window owner, bool isBug, string mode, FeedbackClient? client = null)
     {
@@ -17,43 +30,50 @@ public partial class FeedbackWindow : Window
         _type = isBug ? "bug" : "feedback";
         _environment = HelpTopics.ReportEnvironment(mode);
         string title = isBug ? "不具合報告" : "ご意見・ご要望";
-        Title = $"{title} · Disk Space Analyzer";
+        Title = $"{title} · {HelpTopics.ProductName}";
         Heading.Text = title;
-        ContentLabel.Content = isBug ? "症状と再現手順（4,000文字まで）" : "ご意見・ご要望の内容（4,000文字まで）";
-        Details.Text = $"送信情報  {HelpTopics.Version} / {_environment}\n報告日時と入力内容を添えて送信します。";
+        CategoryLabel.Content = isBug ? "不具合の分類（必須）" : "ご意見・ご要望の分類（必須）";
+        ContentLabel.Content = isBug ? "不具合の詳細（必須・4,000文字まで）" : "ご意見・ご要望の詳細（必須・4,000文字まで）";
+        Details.Text = $"ソフトウェア名  {HelpTopics.ProductName}\nバージョン  {HelpTopics.Version}\n利用環境  {_environment}";
+        CategoryInput.ItemsSource = isBug ? BugCategories : FeedbackCategories;
+        CategoryInput.SelectedIndex = 0;
         Status.Text = "個人情報やファイルの保存場所の記載はご遠慮ください。";
-        Loaded += (_, _) => MessageInput.Focus();
+        CategoryInput.SelectionChanged += (_, _) => UpdateInputState();
+        MessageInput.TextChanged += (_, _) => UpdateInputState();
+        Loaded += (_, _) => CategoryInput.Focus();
     }
 
     private async void SendClick(object sender, RoutedEventArgs e)
     {
-        if (_sending != null || !SendButton.IsEnabled) return;
-        string message = MessageInput.Text.Trim();
-        if (message.Length == 0)
-        {
-            Status.Text = "送信する内容を入力してください。";
-            MessageInput.Focus();
-            return;
-        }
+        if (!SendButton.IsEnabled || CategoryInput.SelectedItem is not string category) return;
+        var report = new FeedbackReport(HelpTopics.ProductName, _type, category, HelpTopics.Version, _environment, MessageInput.Text.Trim());
 
         using var sending = new CancellationTokenSource();
         _sending = sending;
-        MessageInput.IsReadOnly = true;
-        SendButton.IsEnabled = false;
+        UpdateInputState();
         Status.Text = "送信中です…";
         try
         {
-            string? error = await _client.SendAsync(new(_type, HelpTopics.Version, _environment, message), sending.Token);
+            string? error = await _client.SendAsync(report, sending.Token);
             if (sending.IsCancellationRequested) return;
+            _sent = error == null;
             Status.Text = error ?? "送信しました。";
-            MessageInput.IsReadOnly = error == null;
-            SendButton.IsEnabled = error != null;
+            if (_sent) CancelButton.Content = "閉じる";
         }
         catch (OperationCanceledException) when (sending.IsCancellationRequested) { }
         finally
         {
             _sending = null;
+            if (!sending.IsCancellationRequested) UpdateInputState();
         }
+    }
+
+    private void UpdateInputState()
+    {
+        bool editable = !_sent && _sending == null;
+        CategoryInput.IsEnabled = editable;
+        MessageInput.IsReadOnly = !editable;
+        SendButton.IsEnabled = editable && CategoryInput.SelectedIndex > 0 && !string.IsNullOrWhiteSpace(MessageInput.Text);
     }
 
     protected override void OnClosed(EventArgs e)

@@ -10,6 +10,8 @@ internal static class HelpTopics
     private const string Repository = "https://github.com/aki-sho/disk-space-analyzer";
     private static readonly Assembly AppAssembly = typeof(HelpTopics).Assembly;
 
+    internal static string ProductName { get; } = AppAssembly.GetCustomAttribute<AssemblyProductAttribute>()!.Product;
+
     internal static string Version { get; } = "v" + AppAssembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
