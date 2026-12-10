@@ -1,10 +1,10 @@
 # Disk Space Analyzer
 
-Windows 11 x64 向けのオフライン容量分析アプリです。ドライブまたは任意のフォルダーを選ぶと、フォルダーツリー・詳細一覧・ツリーマップを連動して確認できます。大容量ファイルのランキング、拡張子別集計、名前・拡張子・容量の検索に対応します。
+Windows 11 x64 向けの容量分析アプリです。ドライブまたは任意のフォルダーを選ぶと、フォルダーツリー・詳細一覧・ツリーマップを連動して確認できます。大容量ファイルのランキング、拡張子別集計、名前・拡張子・容量の検索に対応します。ディスクの分析にはインターネット接続が不要です。
 
 ## 起動
 
-配布物は `artifacts/release/v0.9.0-preview.2/win-x64/` に生成します。
+配布物は `artifacts/release/v0.9.0-preview.3/win-x64/` に生成します。
 
 | 形式 | 起動方法 | 設定の保存先 |
 | --- | --- | --- |
@@ -27,6 +27,13 @@ Windows 11 x64 向けのオフライン容量分析アプリです。ドライ�
 - Ctrl+O でフォルダー選択、Ctrl+F で検索、F5 で再分析、Esc で中止確認を開きます。検索の容量条件は MiB です。
 - この開発版は読み取り専用の標準分析を提供します。割り当てサイズ、履歴比較、CSV出力、ごみ箱への移動は正式版に向けた開発項目です。
 
+## ヘルプ
+
+- 「操作マニュアル」はアプリ内で読めます。F1 でも開けます。
+- 「不具合報告」と「ご意見・ご要望」はアプリ内で入力して送信できます。送信には HTTPS の通知 API への接続が必要です。報告の分類、バージョン、OS と配布形式、入力内容を送信します。
+- 「アップデートの確認」は現在のバージョンと GitHub の公開配布版を比較します。更新内容とダウンロードは GitHub の配布ページから確認できます。
+- 「バージョン情報」から、同梱するライブラリのライセンスを確認できます。
+
 ## 開発
 
 C#、.NET 10 SDK、WPF を使用します。Windows の PowerShell 7 で実行してください。
@@ -41,3 +48,9 @@ pwsh -File scripts/publish.ps1
 この作業フォルダーでは `.tools/dotnet/dotnet.exe` から SDK を利用できます。配布物の生成には NSIS 3 が必要です。`-MakeNsis` と `-DotNet` で実行ファイルを指定できます。
 
 テストの `--ui` オプションは専用の非表示デスクトップで画面を検証します。`--benchmark 100000` は検証用フォルダー内に10万件のファイルを作成し、標準スキャンの集計終了までを5回計測してから片付けます。`--packages <配布先>` は7-Zipでセットアップの中身を取り出し、3形式の実行ファイルを専用デスクトップで起動して同じデータを分析します。
+
+## 通知 API の配備
+
+1. `dotnet publish src/DiskSpaceAnalyzer.Feedback -c Release -o feedback-server` でサーバー用ファイルを生成します。.NET 10 の ASP.NET Core が動作するホストで `dotnet DiskSpaceAnalyzer.Feedback.dll` を起動し、`POST /api/feedback` を HTTPS で公開します。ホストから `smtp.gmail.com:587` に接続できるようにします。SMTP は STARTTLS を使用します。
+2. ホスティング側のシークレット設定で `FeedbackMail__Sender`、`FeedbackMail__Recipient`、`FeedbackMail__UserName` に指定のアドレスを設定し、`FeedbackMail__AppPassword` にアプリケーションパスワードを設定します。リバース プロキシを使う場合は `X-Forwarded-Proto` と `X-Forwarded-For` をプロキシ側で設定し、ループバック以外の信頼するプロキシは `TrustedProxies__0` などに IP アドレスを指定します。送信制限の上限はサーバーのプロセス単位で適用されます。
+3. `DISKSPACEANALYZER_FEEDBACK_URL` 環境変数に公開 URL を設定してアプリを起動し、両方のフォームからテストを送信します。受信後、[feedback/endpoint.json](feedback/endpoint.json) の `url` に公開 URL のみを設定して `main` に反映します。配布済みのアプリは送信時にこの設定を取得します。

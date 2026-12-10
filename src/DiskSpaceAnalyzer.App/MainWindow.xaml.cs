@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -40,9 +39,8 @@ public partial class MainWindow : Window
         _filterTimer = new() { Interval = TimeSpan.FromMilliseconds(220) };
         _filterTimer.Tick += (_, _) => { _filterTimer.Stop(); RefreshView(); };
         InitializeComponent();
-        string version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
-        BuildText.Text = "v" + version;
-        StoreStatus.Text = _settings.Mode switch { "Portable" => "ポータブル版", "SingleExe" => "単体EXE版", _ => "インストーラー版" };
+        BuildText.Text = HelpTopics.Version;
+        StoreStatus.Text = HelpTopics.DeploymentName(_settings.Mode);
         Map.ItemActivated += MapActivated;
         ApplyPreferences();
         RestoreWindow();
@@ -432,6 +430,18 @@ public partial class MainWindow : Window
         { MessageBox.Show(this, ex.Message, "操作を完了できませんでした", MessageBoxButton.OK, MessageBoxImage.Information); }
     }
 
+    private void ManualClick(object sender, RoutedEventArgs e) => HelpTopics.ShowManual(this);
+
+    private void BugReportClick(object sender, RoutedEventArgs e) =>
+        new FeedbackWindow(this, isBug: true, _settings.Mode).ShowDialog();
+
+    private void FeedbackClick(object sender, RoutedEventArgs e) =>
+        new FeedbackWindow(this, isBug: false, _settings.Mode).ShowDialog();
+
+    private void UpdateClick(object sender, RoutedEventArgs e) => HelpTopics.ShowUpdates(this);
+
+    private void AboutClick(object sender, RoutedEventArgs e) => HelpTopics.ShowAbout(this, _settings.Mode);
+
     private void SettingsClick(object sender, RoutedEventArgs e)
     {
         if (new SettingsWindow(_settings) { Owner = this }.ShowDialog() != true) return;
@@ -470,7 +480,8 @@ public partial class MainWindow : Window
     private void WindowKeyDown(object sender, KeyEventArgs e)
     {
         var mods = Keyboard.Modifiers; var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (mods == ModifierKeys.Control && key == Key.O && PickButton.IsEnabled) PickClick(this, e);
+        if (mods == ModifierKeys.None && key == Key.F1 && !e.IsRepeat) ManualClick(this, e);
+        else if (mods == ModifierKeys.Control && key == Key.O && PickButton.IsEnabled) PickClick(this, e);
         else if (mods == ModifierKeys.Control && key == Key.F && _scan != null) { GoTo("Search"); NameInput.Focus(); }
         else if (key == Key.F5 && RefreshButton.IsEnabled) RefreshClick(this, e);
         else if (key == Key.Escape && _running != null) StopClick(this, e);

@@ -50,6 +50,20 @@
           <Button x:Name="PickButton" Style="{StaticResource Primary}" Click="PickClick" AutomationProperties.Name="フォルダーを選択">
             <StackPanel Orientation="Horizontal"><Path Data="{StaticResource FolderIcon}" Style="{StaticResource Icon}" Width="15" Height="15" Margin="0,0,7,0"/><TextBlock Text="フォルダーを選択"/></StackPanel>
           </Button>
+          <Border Margin="8,0,0,0" Background="White" BorderBrush="#BCCBDD" BorderThickness="1" CornerRadius="6" VerticalAlignment="Center">
+            <Menu Background="Transparent" Foreground="{StaticResource Ink}">
+              <MenuItem x:Name="HelpMenu" AutomationProperties.Name="ヘルプ" Padding="10,7">
+                <MenuItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="ヘルプ"/><TextBlock Text="▾" Margin="6,0,0,0"/></StackPanel></MenuItem.Header>
+                <MenuItem x:Name="ManualMenuItem" Header="操作マニュアル" InputGestureText="F1" Click="ManualClick"/>
+                <Separator/>
+                <MenuItem x:Name="BugMenuItem" Header="不具合報告" Click="BugReportClick"/>
+                <MenuItem x:Name="FeedbackMenuItem" Header="ご意見・ご要望" Click="FeedbackClick"/>
+                <Separator/>
+                <MenuItem x:Name="UpdateMenuItem" Header="アップデートの確認" Click="UpdateClick"/>
+                <MenuItem x:Name="AboutMenuItem" Header="バージョン情報" Click="AboutClick"/>
+              </MenuItem>
+            </Menu>
+          </Border>
         </StackPanel>
       </Grid>
       <Border x:Name="ScanBanner" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource Card}" Background="#EAF1FF" Margin="26,0,26,10" Padding="12,8">

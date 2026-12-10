@@ -1,0 +1,19 @@
+<Window x:Class="DiskSpaceAnalyzer.App.HelpWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  Width="540" Height="290" MinWidth="430" MinHeight="230" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+  Background="#F4F7FB" Foreground="{StaticResource Ink}" FontFamily="{StaticResource UiFont}" FontSize="13" Icon="Resources/App.ico">
+  <DockPanel Margin="22,16">
+    <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="24" FontWeight="DemiBold" Margin="0,0,0,12" TextWrapping="Wrap"/>
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button x:Name="CloseButton" Content="閉じる" IsCancel="True"/>
+      <Button x:Name="ActionButton" Click="ActionClick" Style="{StaticResource Primary}" Margin="8,0,0,0" Visibility="Collapsed"/>
+    </StackPanel>
+    <TextBlock x:Name="ActionStatus" DockPanel.Dock="Bottom" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"
+      Foreground="#914522" Margin="0,8,0,0" Visibility="Collapsed"/>
+    <Border Padding="13,10" Style="{StaticResource Card}">
+      <TextBox x:Name="Body" IsReadOnly="True" AutomationProperties.LabeledBy="{Binding ElementName=Heading}" AutomationProperties.LiveSetting="Polite"
+        TextWrapping="Wrap" VerticalContentAlignment="Top" Padding="0" BorderThickness="0" Background="Transparent"
+        VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
+    </Border>
+  </DockPanel>
+</Window>

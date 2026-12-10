@@ -1,6 +1,4 @@
-using System.IO;
 using System.Windows;
-using System.Windows.Controls;
 
 namespace DiskSpaceAnalyzer.App;
 
@@ -22,13 +20,5 @@ public partial class SettingsWindow : Window
         p.ShowExtension = Extension.IsChecked == true; p.ShowModified = Modified.IsChecked == true; p.ShowFiles = Files.IsChecked == true;
         DialogResult = true;
     }
-    private void NoticesClick(object sender, RoutedEventArgs e)
-    {
-        using var stream = typeof(SettingsWindow).Assembly.GetManifestResourceStream("DiskSpaceAnalyzer.App.Resources.Notices.txt")!;
-        using var reader = new StreamReader(stream);
-        var box = new TextBox { Text = reader.ReadToEnd(), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(12), VerticalContentAlignment = VerticalAlignment.Top };
-        new Window { Title = "ライセンス · Disk Space Analyzer", Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = 620, Height = 440, Content = box, FontFamily = FontFamily }.ShowDialog();
-    }
+    private void NoticesClick(object sender, RoutedEventArgs e) => HelpTopics.ShowNotices(this);
 }

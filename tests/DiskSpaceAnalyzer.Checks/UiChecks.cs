@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -25,6 +28,7 @@ internal static class UiChecks
         Wait(() => Find<TextBlock>(home, "HeroSize").Text.Length > 0, "home drive information");
         Program.Require(Find<TextBlock>(home, "PageTitle").Text == "ストレージの概要" && Find<ItemsControl>(home, "DriveList").Items.Count > 0, "home loads live local drives");
         Capture(home, Path.Combine(output, "home.png"));
+        CheckHelp(home, output);
         home.Close();
 
         string fixture = Path.Combine(run, "制作データ");
@@ -76,6 +80,105 @@ internal static class UiChecks
         Wait(() => Find<TextBlock>(invalid, "StatusText").Text.StartsWith("分析を開始できませんでした。"), "invalid startup path produces inline feedback");
         Program.Require(app.Windows.Count == 1 && invalid.IsEnabled && Find<Button>(invalid, "PickButton").IsEnabled, "invalid input leaves the home window usable");
         invalid.Close(); app.Shutdown();
+    }
+
+    private static void CheckHelp(MainWindow owner, string output)
+    {
+        var menu = Find<MenuItem>(owner, "HelpMenu");
+        double width = owner.Width, height = owner.Height;
+        owner.Width = owner.MinWidth;
+        owner.Height = owner.MinHeight;
+        owner.UpdateLayout();
+        Program.Require(menu.ActualWidth > 60 && menu.TranslatePoint(new Point(menu.ActualWidth, 0), owner).X < owner.ActualWidth,
+            "help menu fits at minimum window size");
+        Program.Require(menu.Items.OfType<MenuItem>().Select(item => (string)item.Header).SequenceEqual(
+            new[] { "操作マニュアル", "不具合報告", "ご意見・ご要望", "アップデートの確認", "バージョン情報" }), "five help entries appear in order");
+        owner.Width = width;
+        owner.Height = height;
+
+        Open(Find<MenuItem>(owner, "ManualMenuItem"), dialog =>
+        {
+            string manual = Find<TextBox>(dialog, "Body").Text;
+            Program.Require(manual.Contains("分析を始める") && manual.Contains("F1"), "built-in manual is available offline");
+            Capture(dialog, Path.Combine(output, "help-manual.png"));
+        });
+        Open(Find<MenuItem>(owner, "UpdateMenuItem"), dialog =>
+        {
+            Program.Require(Find<TextBox>(dialog, "Body").Text.Contains(HelpTopics.Version) &&
+                Equals(Find<Button>(dialog, "ActionButton").Content, "GitHub の配布ページを開く"), "update dialog displays current version and releases link");
+        });
+        Open(Find<MenuItem>(owner, "AboutMenuItem"), dialog =>
+        {
+            Program.Require(Find<TextBox>(dialog, "Body").Text.Contains(HelpTopics.Version), "about uses the running assembly version");
+            Capture(dialog, Path.Combine(output, "help-about.png"));
+            WithDialog(dialog, () => Click(Find<Button>(dialog, "ActionButton")), notices =>
+                Program.Require(Find<TextBox>(notices, "Body").Text.Contains("The MIT License"), "about opens the embedded third-party notices"));
+        });
+        Open(Find<MenuItem>(owner, "BugMenuItem"), dialog =>
+            Program.Require(Equals(Find<TextBlock>(dialog, "Heading").Text, "不具合報告"), "bug report opens from the help menu"));
+        Open(Find<MenuItem>(owner, "FeedbackMenuItem"), dialog =>
+            Program.Require(Equals(Find<TextBlock>(dialog, "Heading").Text, "ご意見・ご要望"), "feedback opens from the help menu"));
+
+        var handler = new FeedbackHandler();
+        using var client = new HttpClient(handler);
+        var feedback = new FeedbackWindow(owner, isBug: true, "Portable", new FeedbackClient(null, client));
+        WithDialog(owner, () => feedback.ShowDialog(), dialog =>
+        {
+            var send = Find<Button>(dialog, "SendButton");
+            var input = Find<TextBox>(dialog, "MessageInput");
+            var status = Find<TextBlock>(dialog, "Status");
+            Click(send);
+            Program.Require(status.Text.Contains("入力してください") && handler.Posts == 0, "empty report stays local");
+            input.Text = "起動時に表示がずれます。";
+            Click(send);
+            Wait(() => handler.Posts == 1, "client fetches the public endpoint and submits a report");
+            Click(send);
+            Program.Require(!send.IsEnabled && handler.Posts == 1, "concurrent clicks do not submit a duplicate");
+            handler.FirstResult.SetResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+            Wait(() => status.Text.Contains("上限"), "rate limit appears in the report form");
+            Program.Require(send.IsEnabled && input.Text == "起動時に表示がずれます。", "failed report preserves editable text for retry");
+            Capture(dialog, Path.Combine(output, "feedback-error.png"));
+            Click(send);
+            Wait(() => status.Text == "送信しました。", "successful report is acknowledged");
+            Program.Require(input.IsReadOnly && !send.IsEnabled && handler.Posts == 2, "successful report cannot be resubmitted");
+        });
+
+        void Open(MenuItem item, Action<Window> check) => WithDialog(owner, () => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)), check);
+    }
+
+    private static void WithDialog(Window owner, Action open, Action<Window> check)
+    {
+        owner.Dispatcher.BeginInvoke(() =>
+        {
+            var dialog = Application.Current.Windows.OfType<Window>().Single(window => window.Owner == owner);
+            try { check(dialog); }
+            finally { dialog.Close(); }
+        }, DispatcherPriority.ApplicationIdle);
+        open();
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private sealed class FeedbackHandler : HttpMessageHandler
+    {
+        internal int Posts { get; private set; }
+        internal TaskCompletionSource<HttpResponseMessage> FirstResult { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                Program.Require(request.RequestUri!.Host == "raw.githubusercontent.com" && request.Content == null,
+                    "configuration request does not contain report fields");
+                return new(HttpStatusCode.OK) { Content = new StringContent("{\"url\":\"https://support.example/api/feedback\"}") };
+            }
+            using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var report = json.RootElement;
+            Program.Require(report.EnumerateObject().Count() == 4 && report.GetProperty("type").GetString() == "bug" &&
+                report.GetProperty("version").GetString() == HelpTopics.Version && report.GetProperty("environment").GetString()!.Contains("ポータブル版") &&
+                report.GetProperty("message").GetString() == "起動時に表示がずれます。", "report POST sends only the documented data");
+            return ++Posts == 1 ? await FirstResult.Task.WaitAsync(cancellationToken) : new(HttpStatusCode.NoContent);
+        }
     }
 
     private static T Find<T>(FrameworkElement parent, string name) where T : FrameworkElement => (T)parent.FindName(name);

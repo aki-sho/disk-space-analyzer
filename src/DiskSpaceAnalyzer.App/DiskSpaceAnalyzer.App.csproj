@@ -13,7 +13,9 @@
   <ItemGroup>
     <ProjectReference Include="..\DiskSpaceAnalyzer.Core\DiskSpaceAnalyzer.Core.csproj" />
     <AssemblyMetadata Include="DeploymentMode" Value="$(DeploymentMode)" />
+    <InternalsVisibleTo Include="DiskSpaceAnalyzer.Checks" />
     <EmbeddedResource Include="Resources\Notices.txt" />
+    <EmbeddedResource Include="..\..\packaging\README.txt" LogicalName="DiskSpaceAnalyzer.App.Resources.Manual.txt" />
     <Resource Include="Resources\App.ico" />
   </ItemGroup>
   <Target Name="ValidateDeploymentMode" BeforeTargets="PrepareForBuild">

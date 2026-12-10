@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/DiskSpaceAnalyzer.App/DiskSpaceAnalyzer.App.csproj" />
     <Project Path="src/DiskSpaceAnalyzer.Core/DiskSpaceAnalyzer.Core.csproj" />
+    <Project Path="src/DiskSpaceAnalyzer.Feedback/DiskSpaceAnalyzer.Feedback.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DiskSpaceAnalyzer.Checks/DiskSpaceAnalyzer.Checks.csproj" />

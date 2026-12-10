@@ -61,6 +61,13 @@ internal static class Program
     }
     private static void Checks(string run)
     {
+        var preview = ReleaseClient.ReleaseVersion.Parse("v0.9.0-preview.2")!;
+        var stable = ReleaseClient.ReleaseVersion.Parse("v0.9.0")!;
+        ReleaseClient.Release[] releases = [new("v0.9.0-preview.10", true, false), new("v0.9.0-preview.3", true, false),
+            new("v0.9.0", false, false), new("v1.0.0-preview.1", true, false), new("v2.0.0", false, true)];
+        Require(ReleaseClient.Describe(preview, releases[..2]).StartsWith("v0.9.0-preview.10") &&
+            ReleaseClient.Describe(preview, releases[..3]).StartsWith("v0.9.0 が"), "update check compares preview numbers and stable releases");
+        Require(ReleaseClient.Describe(stable, releases).Contains("新しいバージョンはありません"), "update check ignores drafts and keeps stable users on stable releases");
         string root = Directory.CreateDirectory(Path.Combine(run, "対象")).FullName;
         string photos = Path.Combine(root, "写真📷"), empty = Path.Combine(root, "空フォルダー");
         Directory.CreateDirectory(empty);
