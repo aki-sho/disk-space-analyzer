@@ -191,6 +191,17 @@ internal static class Program
         string moved = Path.Combine(run, "moved"); Directory.Move(pack, moved);
         Require(new SettingsStore("Portable", moved, local).Value is { BinaryUnits: true, RankLimit: 250 }, "portable settings travel with the folder");
         Require(!single.Value.BinaryUnits && !installed.Value.BinaryUnits, "other modes keep their preferences");
+        var concurrent = new SettingsStore("Installed", pack, local);
+        installed.Value.Width = 1120;
+        concurrent.Value.RankLimit = 250;
+        Task.WaitAll(Task.Run(installed.Save), Task.Run(concurrent.Save));
+        var merged = new SettingsStore("Installed", pack, local);
+        Require(merged.Value is { Width: 1120, RankLimit: 250 }, "simultaneous writes preserve independently modified settings");
+        installed.Value.Height = 690;
+        installed.Save();
+        concurrent.Save();
+        Require(new SettingsStore("Installed", pack, local).Value is { Width: 1120, Height: 690, RankLimit: 250 },
+            "closing an unchanged stale instance does not restore old preferences");
         single.Value.RankLimit = 500; single.Save();
         string movedSingle = Path.Combine(run, "移動後の単体版"); Directory.Move(singleDir, movedSingle);
         var reopened = new SettingsStore("SingleExe", movedSingle, local);

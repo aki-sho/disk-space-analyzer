@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         _filterTimer = new() { Interval = TimeSpan.FromMilliseconds(220) };
         _filterTimer.Tick += (_, _) => { _filterTimer.Stop(); RefreshView(); };
         InitializeComponent();
+        Title = HelpTopics.ProductName;
         BuildText.Text = HelpTopics.Version;
         StoreStatus.Text = HelpTopics.DeploymentName(_settings.Mode);
         Map.ItemActivated += MapActivated;
@@ -144,7 +145,7 @@ public partial class MainWindow : Window
         else if (_scan != null) await StartScan(_scan.RootPath);
     }
     private void RecentClick(object sender, RoutedEventArgs e) => GoTo("Folder");
-    private async Task StartScan(string path)
+    internal async Task StartScan(string path)
     {
         if (_running != null || _closed) return;
         using var session = new CancellationTokenSource();
@@ -186,12 +187,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void StopClick(object sender, RoutedEventArgs e)
+    private void StopClick(object sender, RoutedEventArgs e) => ConfirmStop(() =>
+        MessageBox.Show(this, "スキャンを中止し、取得済みの項目を表示しますか？", "スキャンの中止",
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
+
+    internal void ConfirmStop(Func<bool> confirm)
     {
-        if (_running == null || _running.IsCancellationRequested) return;
-        if (MessageBox.Show(this, "スキャンを中止し、取得済みの項目を表示しますか？", "スキャンの中止",
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
-        { _running.Cancel(); StopButton.IsEnabled = false; ScanPath.Text = "取得済みの項目を集計しています…"; }
+        var scan = _running;
+        if (scan == null || scan.IsCancellationRequested || !confirm() || _closed || _running != scan || scan.IsCancellationRequested)
+            return;
+        scan.Cancel();
+        StopButton.IsEnabled = false;
+        ScanPath.Text = "取得済みの項目を集計しています…";
     }
     private static string StatusName(ScanResult scan) => scan.Status switch
     {
@@ -438,7 +445,7 @@ public partial class MainWindow : Window
     private void FeedbackClick(object sender, RoutedEventArgs e) =>
         new FeedbackWindow(this, isBug: false, _settings.Mode).ShowDialog();
 
-    private void UpdateClick(object sender, RoutedEventArgs e) => HelpTopics.ShowUpdates(this);
+    private void UpdateClick(object sender, RoutedEventArgs e) => HelpTopics.ShowUpdates(this, _settings.Mode);
 
     private void AboutClick(object sender, RoutedEventArgs e) => HelpTopics.ShowAbout(this, _settings.Mode);
 

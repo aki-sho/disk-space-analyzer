@@ -12,7 +12,7 @@ public partial class HelpWindow : Window
         _action = action;
         InitializeComponent();
         Owner = owner;
-        Title = $"{title} · Disk Space Analyzer";
+        Title = $"{title} · {HelpTopics.ProductName}";
         Heading.Text = title;
         SetBody(text);
         if (action != null)

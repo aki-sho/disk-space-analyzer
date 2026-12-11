@@ -76,6 +76,8 @@ public partial class FeedbackWindow : Window
         SendButton.IsEnabled = editable && CategoryInput.SelectedIndex > 0 && !string.IsNullOrWhiteSpace(MessageInput.Text);
     }
 
+    private void PrivacyClick(object sender, RoutedEventArgs e) => HelpTopics.ShowPrivacy(this);
+
     protected override void OnClosed(EventArgs e)
     {
         _sending?.Cancel();

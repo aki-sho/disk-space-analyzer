@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Media;
 using DiskSpaceAnalyzer.Core;
@@ -8,6 +10,7 @@ namespace DiskSpaceAnalyzer.App;
 
 public sealed class TreemapView : FrameworkElement
 {
+    private const string MapName = "ツリーマップ";
     private static readonly string[] FolderColors = ["#305BA0", "#167D87", "#5264B2", "#397398", "#466FA4", "#526F88"];
     private static readonly Dictionary<string, string> CategoryColors = new()
     {
@@ -20,13 +23,82 @@ public sealed class TreemapView : FrameworkElement
     private List<MapTile> _tiles = [];
     private int? _selected, _hover;
     private bool _binary;
+
+    public TreemapView()
+    {
+        Focusable = true;
+        AutomationProperties.SetName(this, MapName);
+        AutomationProperties.SetHelpText(this, "矢印キーで項目を選択できます。Enter キーで選択したフォルダーを開きます。");
+        AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Polite);
+    }
+
     public event Action<int, bool>? ItemActivated;
     public void SetItems(IReadOnlyList<MapItem> items, bool binary)
     {
         _items = items; _binary = binary; _selected = _hover = null; ToolTip = null;
+        UpdateAccessibleName();
         InvalidateVisual();
     }
-    public void Select(int? id) { _selected = id; InvalidateVisual(); }
+    public void Select(int? id)
+    {
+        if (_selected == id) return;
+        _selected = id;
+        UpdateAccessibleName();
+        InvalidateVisual();
+    }
+
+    private void UpdateAccessibleName()
+    {
+        string previous = AutomationProperties.GetName(this);
+        var item = _items.FirstOrDefault(item => item.Id == _selected);
+        string current = item == null ? MapName : $"{MapName}。{item.Name}、{item.Category}、{Display.Size(item.Bytes, _binary)}";
+        if (previous == current) return;
+        AutomationProperties.SetName(this, current);
+        if (UIElementAutomationPeer.FromElement(this) is { } peer)
+        {
+            peer.RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, previous, current);
+            if (IsKeyboardFocused) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new MapAutomationPeer(this);
+
+    protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnGotKeyboardFocus(e);
+        InvalidateVisual();
+    }
+
+    protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnLostKeyboardFocus(e);
+        InvalidateVisual();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (Keyboard.Modifiers == ModifierKeys.None && HandleKey(e.Key)) e.Handled = true;
+    }
+
+    internal bool HandleKey(Key key)
+    {
+        if (key is not (Key.Left or Key.Up or Key.Right or Key.Down or Key.Home or Key.End or Key.Enter)) return false;
+        var choices = _items.Where(item => item.Id >= 0).Select(item => item.Id).ToArray();
+        if (choices.Length == 0) return false;
+        int index = Array.IndexOf(choices, _selected ?? -1);
+        int next = key switch
+        {
+            Key.Home => 0,
+            Key.End => choices.Length - 1,
+            Key.Left or Key.Up => Math.Max(0, index - 1),
+            Key.Right or Key.Down => Math.Min(choices.Length - 1, index + 1),
+            _ => Math.Max(0, index)
+        };
+        Select(choices[next]);
+        ItemActivated?.Invoke(choices[next], key == Key.Enter);
+        return true;
+    }
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
@@ -69,6 +141,8 @@ public sealed class TreemapView : FrameworkElement
                 if (size.Width < rect.Width - 14) dc.DrawText(size, new(rect.X + 7, rect.Y + 22));
             }
         }
+        if (IsKeyboardFocused && ActualWidth > 4 && ActualHeight > 4)
+            dc.DrawRectangle(null, new Pen(SystemColors.HighlightBrush, 2), new Rect(1, 1, ActualWidth - 2, ActualHeight - 2));
     }
     private FormattedText Label(string text, double size, Brush brush) => new(text, CultureInfo.CurrentUICulture,
         FlowDirection.LeftToRight, Face, size, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
@@ -85,6 +159,18 @@ public sealed class TreemapView : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
-        if (Hit(e.GetPosition(this)) is { Id: >= 0 } item) ItemActivated?.Invoke(item.Id, e.ClickCount == 2);
+        if (Hit(e.GetPosition(this)) is { Id: >= 0 } item)
+        {
+            Focus();
+            Select(item.Id);
+            ItemActivated?.Invoke(item.Id, e.ClickCount == 2);
+        }
+    }
+
+    private sealed class MapAutomationPeer(TreemapView owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override string GetClassNameCore() => nameof(TreemapView);
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
+        protected override bool IsContentElementCore() => true;
     }
 }

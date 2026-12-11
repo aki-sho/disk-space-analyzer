@@ -2,11 +2,14 @@
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.9.0-preview.4</Version>
+    <Version>0.9.0-preview.6</Version>
     <AssemblyVersion>0.9.0.0</AssemblyVersion>
-    <FileVersion>0.9.0.4</FileVersion>
-    <Product>Disk Space Analyzer</Product>
-    <DebugType>embedded</DebugType>
+    <FileVersion>0.9.0.6</FileVersion>
+    <Product>NX Disk Space Analyzer</Product>
+    <Company>aki-sho</Company>
+    <Copyright>Copyright (c) 2026 aki-sho. All rights reserved.</Copyright>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 </Project>

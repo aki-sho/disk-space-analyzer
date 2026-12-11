@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="65787269.NXDiskSpaceAnalyzer" Publisher="CN=29D02751-C2A0-47B1-9261-EB1DF59E221E"
+            Version="1.0.6.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>NX Disk Space Analyzer</DisplayName>
+    <PublisherDisplayName>七海エイジ</PublisherDisplayName>
+    <Description>ローカルドライブとフォルダーの容量を分析します。</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.22000.0" />
+  </Dependencies>
+  <Resources><Resource Language="ja-jp" /></Resources>
+  <Applications>
+    <Application Id="App" Executable="DiskSpaceAnalyzer.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="NX Disk Space Analyzer" Description="ローカルドライブとフォルダーの容量分析"
+                          Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"
+                          BackgroundColor="transparent" />
+    </Application>
+  </Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>

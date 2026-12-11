@@ -1,18 +1,21 @@
-# Disk Space Analyzer
+# NX Disk Space Analyzer
 
 Windows 11 x64 向けの容量分析アプリです。ドライブまたは任意のフォルダーを選ぶと、フォルダーツリー・詳細一覧・ツリーマップを連動して確認できます。大容量ファイルのランキング、拡張子別集計、名前・拡張子・容量の検索に対応します。ディスクの分析にはインターネット接続が不要です。
 
 ## 起動
 
-配布物は `artifacts/release/v0.9.0-preview.4/win-x64/` に生成します。
+配布物は `artifacts/release/v0.9.0-preview.6/win-x64/` に生成します。
 
 | 形式 | 起動方法 | 設定の保存先 |
 | --- | --- | --- |
-| インストーラー版 | `DiskSpaceAnalyzer_Setup.exe` を実行し、スタートメニューから起動 | `%LOCALAPPDATA%\DiskSpaceAnalyzer\Installed` |
-| ポータブル版 | `DiskSpaceAnalyzer_Portable.zip` を展開し、フォルダー内の EXE を起動 | 実行フォルダー内の `UserData` |
-| 単体EXE版 | `DiskSpaceAnalyzer.exe` を直接起動 | EXE と同じ場所の `UserData` |
+| インストーラー版 | `NXDiskSpaceAnalyzer_Setup.exe` を実行し、スタートメニューから起動 | `%LOCALAPPDATA%\DiskSpaceAnalyzer\Installed` |
+| ポータブル版 | `NXDiskSpaceAnalyzer_Portable.zip` を展開し、`NXDiskSpaceAnalyzer.exe` を起動 | 実行フォルダー内の `UserData` |
+| 単体EXE版 | `NXDiskSpaceAnalyzer.exe` を直接起動 | EXE と同じ場所の `UserData` |
+| Microsoft Store 版 | Store のライブラリからインストール・更新 | アプリの設定画面に表示 |
 
-3形式とも .NET ランタイムを同梱します。フォルダーのパスを起動引数に渡すと、その場所の分析から始められます。
+全形式に .NET 10.0.16 ランタイムを同梱します。デスクトップ配布版ではフォルダーのパスを起動引数に渡すと、その場所の分析から始められます。
+
+名称変更後も、従来の設定は各デスクトップ配布形式の保存先から引き継げます。
 
 単体EXE版とポータブル版の設定ファイルは、EXE の隣の `UserData/settings.json` です。別の場所へ持ち運ぶときは、アプリを終了して EXE の入ったフォルダーごと移動してください。保存先に書き込めない場合は、その起動中だけ設定を使います。
 
@@ -25,18 +28,20 @@ Windows 11 x64 向けの容量分析アプリです。ドライブまたは任�
 - アクセス拒否や中止は結果に表示します。部分結果は判明分を表示し、未取得の値は「—」で示します。
 - ツリーマップのフォルダーをダブルクリックすると、その階層に移動します。一覧の右クリックから既定アプリで開く、エクスプローラー表示、パスコピー、プロパティを利用できます。
 - Ctrl+O でフォルダー選択、Ctrl+F で検索、F5 で再分析、Esc で中止確認を開きます。検索の容量条件は MiB です。
+- ツリーマップは Tab でフォーカスし、矢印キーで選択、Enter で選択したフォルダーを開けます。小さいウィンドウでは画面全体をスクロールできます。
 - この開発版は読み取り専用の標準分析を提供します。割り当てサイズ、履歴比較、CSV出力、ごみ箱への移動は正式版に向けた開発項目です。
 
 ## ヘルプ
 
 - 「操作マニュアル」はアプリ内で読めます。F1 でも開けます。
 - 「不具合報告」と「ご意見・ご要望」は、分類を選び、詳細を入力してから送信できます。ソフトウェア名、バージョン、OS と配布形式は自動で入力されます。送信には HTTPS の通知 API への接続が必要です。
-- 「アップデートの確認」は現在のバージョンと GitHub の公開配布版を比較します。更新内容とダウンロードは GitHub の配布ページから確認できます。
-- 「バージョン情報」から、同梱するライブラリのライセンスを確認できます。
+- 「アップデートの確認」は現在のバージョンと GitHub の公開配布版を比較します。Microsoft Store 版の更新は Store のライブラリから確認できます。
+- 「バージョン情報」から本体の利用条件と第三者ライセンスを読めます。報告フォームの「データの取り扱い」からプライバシーポリシーを確認できます。[LICENSE](LICENSE) · [EULA](EULA.txt) · [第三者通知](THIRD_PARTY_NOTICES.md) · [プライバシーポリシー](PRIVACY.md)
+- [GitHub Issues](https://github.com/aki-sho/disk-space-analyzer/issues) の問い合わせは公開されます。個人情報、認証情報、機密のファイル名やパスを投稿しないでください。
 
 ## 開発
 
-C#、.NET 10 SDK、WPF を使用します。Windows の PowerShell 7 で実行してください。
+C#、.NET SDK 10.0.405、WPF を使用します。Windows の PowerShell 7 で実行してください。
 
 ```powershell
 dotnet build DiskSpaceAnalyzer.slnx
@@ -45,7 +50,11 @@ dotnet run --project tests/DiskSpaceAnalyzer.Checks -c Release
 pwsh -File scripts/publish.ps1
 ```
 
-この作業フォルダーでは `.tools/dotnet/dotnet.exe` から SDK を利用できます。配布物の生成には NSIS 3 が必要です。`-MakeNsis` と `-DotNet` で実行ファイルを指定できます。
+ルートの `.tools/dotnet-10.0.405/dotnet.exe` に SDK を置くか、SDK を PATH に追加してください。配布物の生成には NSIS 3.13 と Windows SDK の MakeAppx が必要です。`-MakeNsis`、`-MakeAppx`、`-DotNet` で実行ファイルを指定できます。
+
+ビルドにはソースのスナップショットを使用します。`BUILDINFO.json` は基準コミット、ソースの SHA-256、同梱ランタイム、Store パッケージのバージョンを記録します。`SHA256SUMS.txt` で配布物を照合できます。Store 用 MSIX は Partner Center への提出を想定した未署名のファイルで、この版のパッケージ番号は `1.0.6.0` です。
+
+セットアップは新しいファイルの準備後に旧版を切り替えます。処理が中断された場合はアプリを閉じ、同じセットアップを再実行してください。旧版のファイルはインストール先に隣接する `.__nx-rollback` フォルダーに保持されます。以前の復旧用フォルダーは `.__nx-prior-*` として保持されます。復旧が不要になったものは内容を確認してから削除できます。
 
 テストの `--ui` オプションは専用の非表示デスクトップで画面を検証します。`--benchmark 100000` は検証用フォルダー内に10万件のファイルを作成し、標準スキャンの集計終了までを5回計測してから片付けます。`--packages <配布先>` は7-Zipでセットアップの中身を取り出し、3形式の実行ファイルを専用デスクトップで起動して同じデータを分析します。
 
@@ -61,6 +70,8 @@ pwsh -File scripts/publish.ps1
 | `version` | 80 UTF-16 コード単位までの1行 |
 | `environment` | 256 UTF-16 コード単位までの1行 |
 | `message` | 4,000 UTF-16 コード単位までの詳細。改行可 |
+
+NX Disk Space Analyzer は `softwareName` に新名称を送信します。名称を省略する旧配布版には従来の既定値が適用されます。
 
 ```json
 {

@@ -8,6 +8,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(SettingsStore store)
     {
         _store = store; InitializeComponent();
+        Title = $"設定 · {HelpTopics.ProductName}";
         Units.SelectedIndex = store.Value.BinaryUnits ? 1 : 0;
         Ranks.ItemsSource = new[] { 50, 100, 250, 500 }; Ranks.SelectedItem = store.Value.RankLimit;
         Extension.IsChecked = store.Value.ShowExtension; Modified.IsChecked = store.Value.ShowModified; Files.IsChecked = store.Value.ShowFiles;

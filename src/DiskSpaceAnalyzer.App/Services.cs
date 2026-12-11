@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace DiskSpaceAnalyzer.App;
 
-public sealed class Preferences
+public sealed record Preferences
 {
     public bool BinaryUnits { get; set; }
     public int RankLimit { get; set; } = 100;
@@ -23,6 +23,8 @@ public sealed class Preferences
 
 public sealed class SettingsStore
 {
+    private static readonly JsonSerializerOptions SettingsJson = new() { WriteIndented = true };
+    private Preferences _baseline = new();
     public string Mode { get; }
     public string Root { get; }
     public string? Notice { get; private set; }
@@ -35,16 +37,13 @@ public sealed class SettingsStore
         Root = mode switch
         {
             "Portable" or "SingleExe" => Path.Combine(executableDirectory, "UserData"),
-            "Installed" => Path.Combine(localAppData, "DiskSpaceAnalyzer", mode),
+            "Installed" or "Store" => Path.Combine(localAppData, "DiskSpaceAnalyzer", "Installed"),
             _ => throw new ArgumentOutOfRangeException(nameof(mode))
         };
         try
         {
             Directory.CreateDirectory(Root);
-            var path = Path.Combine(Root, "settings.json");
-            if (File.Exists(path))
-                Value = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path)) ?? new();
-            if (Value.RankLimit is not (50 or 100 or 250 or 500)) Value.RankLimit = 100;
+            Value = ReadPreferences(Path.Combine(Root, "settings.json"));
             string probe = Path.Combine(Root, Guid.NewGuid().ToString("N") + ".tmp");
             using var test = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
         }
@@ -57,6 +56,7 @@ public sealed class SettingsStore
             CanSave = false;
             Notice = "設定の保存先を利用できないため、一時利用モードで起動しています。";
         }
+        _baseline = Value with { };
     }
 
     public static SettingsStore Current()
@@ -71,22 +71,69 @@ public sealed class SettingsStore
 
     public void Save()
     {
-        if (!CanSave) return;
+        if (!CanSave || Value == _baseline) return;
+        string path = Path.Combine(Root, "settings.json");
         string temp = Path.Combine(Root, Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(Value, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(temp, Path.Combine(Root, "settings.json"), true);
+            // Keep the lock file in place so it also coordinates saves from different Windows sessions.
+            using var saveLock = OpenSaveLock(Path.Combine(Root, "settings.lock"));
+            Preferences latest;
+            try { latest = ReadPreferences(path); }
+            catch (JsonException) { latest = _baseline; }
+            var merged = latest with
+            {
+                BinaryUnits = Value.BinaryUnits != _baseline.BinaryUnits ? Value.BinaryUnits : latest.BinaryUnits,
+                RankLimit = Value.RankLimit != _baseline.RankLimit ? Value.RankLimit : latest.RankLimit,
+                ShowExtension = Value.ShowExtension != _baseline.ShowExtension ? Value.ShowExtension : latest.ShowExtension,
+                ShowModified = Value.ShowModified != _baseline.ShowModified ? Value.ShowModified : latest.ShowModified,
+                ShowFiles = Value.ShowFiles != _baseline.ShowFiles ? Value.ShowFiles : latest.ShowFiles,
+                Width = Value.Width != _baseline.Width ? Value.Width : latest.Width,
+                Height = Value.Height != _baseline.Height ? Value.Height : latest.Height,
+                Left = Value.Left != _baseline.Left ? Value.Left : latest.Left,
+                Top = Value.Top != _baseline.Top ? Value.Top : latest.Top,
+                Maximized = Value.Maximized != _baseline.Maximized ? Value.Maximized : latest.Maximized
+            };
+            File.WriteAllText(temp, JsonSerializer.Serialize(merged, SettingsJson));
+            File.Move(temp, path, true);
+            Value = merged;
+            _baseline = merged with { };
+            Notice = null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            CanSave = false;
+            CanSave = e is IOException && (e.HResult & 0xffff) == 32;
             Notice = "設定を保存できませんでした。今回の変更は終了時まで有効です。";
         }
         finally
         {
             try { File.Delete(temp); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private static Preferences ReadPreferences(string path)
+    {
+        Preferences preferences = new();
+        if (File.Exists(path))
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            preferences = JsonSerializer.Deserialize<Preferences>(file) ?? new();
+        }
+        if (preferences.RankLimit is not (50 or 100 or 250 or 500)) preferences.RankLimit = 100;
+        return preferences;
+    }
+
+    private static FileStream OpenSaveLock(string path)
+    {
+        var time = Stopwatch.StartNew();
+        while (true)
+        {
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException e) when ((e.HResult & 0xffff) == 32 && time.ElapsedMilliseconds < 500)
+            {
+                Thread.Sleep(25);
+            }
         }
     }
 }

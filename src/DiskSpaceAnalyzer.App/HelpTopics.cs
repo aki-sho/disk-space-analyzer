@@ -19,6 +19,7 @@ internal static class HelpTopics
     {
         "Portable" => "ポータブル版",
         "SingleExe" => "単体EXE版",
+        "Store" => "Microsoft Store 版",
         _ => "インストーラー版"
     };
 
@@ -26,15 +27,30 @@ internal static class HelpTopics
 
     internal static void ShowNotices(Window owner) => ShowText(owner, "ライブラリのライセンス", "Notices.txt");
 
-    internal static void ShowAbout(Window owner, string mode) => new HelpWindow(owner, "バージョン情報",
-        $"Disk Space Analyzer\nバージョン  {Version}\n配布形式  {DeploymentName(mode)}\n\n"
-        + "同梱する .NET とその他のライブラリのライセンスを確認できます。",
-        "ライセンスを表示", ShowNotices).ShowDialog();
+    internal static void ShowPrivacy(Window owner) => ShowText(owner, "プライバシーポリシー", "Privacy.txt");
 
-    internal static void ShowUpdates(Window owner)
+    private static void ShowLicense(Window owner)
+    {
+        string terms = string.Join("\n\n", ReadResource("ProductLicense.txt"), ReadResource("EULA.txt"), ReadResource("ThirdParty.txt"));
+        new HelpWindow(owner, "利用条件とライセンス", terms, "第三者ライセンス本文", ShowNotices)
+            { Width = 680, Height = 480 }.ShowDialog();
+    }
+
+    internal static void ShowAbout(Window owner, string mode) => new HelpWindow(owner, "バージョン情報",
+        $"{ProductName}\nバージョン  {Version}\n配布形式  {DeploymentName(mode)}\n\n"
+        + "本体の利用条件と同梱ライブラリのライセンスを確認できます。",
+        "ライセンスを表示", ShowLicense).ShowDialog();
+
+    internal static void ShowUpdates(Window owner, string mode)
     {
         const string title = "アップデートの確認";
         string current = $"現在のバージョン  {Version}\n\n";
+        if (mode == "Store")
+        {
+            new HelpWindow(owner, title, current + "Microsoft Store のライブラリからこのアプリの更新を確認できます。",
+                "Microsoft Store を開く", _ => ShellActions.Open("ms-windows-store:")).ShowDialog();
+            return;
+        }
         using var closed = new CancellationTokenSource();
         var window = new HelpWindow(owner, title, current + "GitHub で確認しています…",
             "GitHub の配布ページを開く", _ => ShellActions.Open(Repository + "/releases"));
@@ -54,10 +70,13 @@ internal static class HelpTopics
     internal static string ReportEnvironment(string mode) =>
         $"Windows {Environment.OSVersion.Version} ({RuntimeInformation.OSArchitecture}) / {DeploymentName(mode)}";
 
-    private static void ShowText(Window owner, string title, string resource)
+    private static void ShowText(Window owner, string title, string resource) =>
+        new HelpWindow(owner, title, ReadResource(resource)) { Width = 680, Height = 480 }.ShowDialog();
+
+    private static string ReadResource(string resource)
     {
         using var stream = AppAssembly.GetManifestResourceStream($"DiskSpaceAnalyzer.App.Resources.{resource}")!;
         using var reader = new StreamReader(stream);
-        new HelpWindow(owner, title, reader.ReadToEnd()) { Width = 680, Height = 480 }.ShowDialog();
+        return reader.ReadToEnd();
     }
 }

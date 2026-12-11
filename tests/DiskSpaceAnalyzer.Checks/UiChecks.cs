@@ -4,7 +4,9 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -25,6 +27,7 @@ internal static class UiChecks
         settings.Value.Width = 1280; settings.Value.Height = 720;
         var home = new MainWindow(settings);
         home.Show();
+        Program.Require(home.Title == "NX Disk Space Analyzer", "main window uses the renamed product title");
         Wait(() => Find<TextBlock>(home, "HeroSize").Text.Length > 0, "home drive information");
         Program.Require(Find<TextBlock>(home, "PageTitle").Text == "ストレージの概要" && Find<ItemsControl>(home, "DriveList").Items.Count > 0, "home loads live local drives");
         Capture(home, Path.Combine(output, "home.png"));
@@ -44,6 +47,24 @@ internal static class UiChecks
         Wait(() => grid.Items.Count == groups.Length, "startup scan result");
         Program.Require(Find<TextBlock>(window, "StatFiles").Text == "272", "startup folder scan populates the dashboard");
         Capture(window, Path.Combine(output, "analysis.png"));
+        var scanning = window.StartScan(fixture);
+        Program.Require(!scanning.IsCompleted, "scan is pending when the stop confirmation opens");
+        window.ConfirmStop(() =>
+        {
+            Wait(() => scanning.IsCompleted, "scan finishes while the stop dialog is open");
+            return true;
+        });
+        Program.Require(scanning.IsCompletedSuccessfully && Find<Button>(window, "PickButton").IsEnabled,
+            "confirming after a completed scan leaves the window usable");
+        Wait(() => grid.Items.Count == groups.Length, "analysis after a completed stop confirmation");
+        var map = Find<TreemapView>(window, "Map");
+        var mapPeer = UIElementAutomationPeer.CreatePeerForElement(map);
+        Program.Require(map.Focusable && map.HandleKey(Key.Home) && mapPeer.GetName().Contains("動画素材")
+            && mapPeer.GetHelpText().Contains("矢印キー"), "treemap selection is keyboard operable and exposed to UI Automation");
+        Program.Require(map.HandleKey(Key.Enter), "Enter opens a selected treemap folder");
+        Wait(() => Find<TextBlock>(window, "FolderPath").Text.EndsWith("動画素材"), "treemap keyboard activation navigates");
+        Find<Button>(window, "Back").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Wait(() => grid.Items.Count == groups.Length, "keyboard navigation returns to analysis root");
         var tree = Find<TreeView>(window, "FolderTree");
         var branch = (FolderBranch)tree.Items[0];
         branch.Children.Single(c => c.Name == "資料").Selected = true;
@@ -89,8 +110,15 @@ internal static class UiChecks
         owner.Width = owner.MinWidth;
         owner.Height = owner.MinHeight;
         owner.UpdateLayout();
-        Program.Require(menu.ActualWidth > 60 && menu.TranslatePoint(new Point(menu.ActualWidth, 0), owner).X < owner.ActualWidth,
-            "help menu fits at minimum window size");
+        var viewport = Find<ScrollViewer>(owner, "LayoutViewport");
+        Wait(() => viewport.ScrollableWidth > 0 && viewport.ScrollableHeight > 0, "compact window exposes both scroll axes");
+        menu.BringIntoView();
+        Wait(() => menu.ActualWidth > 60 && menu.TranslatePoint(new Point(menu.ActualWidth, 0), owner).X < owner.ActualWidth,
+            "help menu can be reached at minimum window size");
+        viewport.ScrollToBottom();
+        Wait(() => viewport.VerticalOffset == viewport.ScrollableHeight, "compact window reaches the bottom of the layout");
+        Capture(owner, Path.Combine(output, "home-compact.png"));
+        viewport.ScrollToHome();
         Program.Require(menu.Items.OfType<MenuItem>().Select(item => (string)item.Header).SequenceEqual(
             new[] { "操作マニュアル", "不具合報告", "ご意見・ご要望", "アップデートの確認", "バージョン情報" }), "five help entries appear in order");
         owner.Width = width;
@@ -111,8 +139,12 @@ internal static class UiChecks
         {
             Program.Require(Find<TextBox>(dialog, "Body").Text.Contains(HelpTopics.Version), "about uses the running assembly version");
             Capture(dialog, Path.Combine(output, "help-about.png"));
-            WithDialog(dialog, () => Click(Find<Button>(dialog, "ActionButton")), notices =>
-                Program.Require(Find<TextBox>(notices, "Body").Text.Contains("The MIT License"), "about opens the embedded third-party notices"));
+            WithDialog(dialog, () => Click(Find<Button>(dialog, "ActionButton")), terms =>
+            {
+                Program.Require(Find<TextBox>(terms, "Body").Text.Contains("Copyright (c) 2026 aki-sho"), "about opens the embedded product license");
+                WithDialog(terms, () => Click(Find<Button>(terms, "ActionButton")), notices =>
+                    Program.Require(Find<TextBox>(notices, "Body").Text.Contains("The MIT License"), "license dialog opens embedded third-party notices"));
+            });
         });
         Open(Find<MenuItem>(owner, "BugMenuItem"), dialog => CheckCategories(dialog, "不具合報告",
             ["未選択", "起動・終了時の不具合", "機能・処理の不具合", "画面表示の不具合", "操作時の不具合",
@@ -130,6 +162,9 @@ internal static class UiChecks
             var input = Find<TextBox>(dialog, "MessageInput");
             var status = Find<TextBlock>(dialog, "Status");
             var categories = Find<ComboBox>(dialog, "CategoryInput");
+            WithDialog(dialog, () => Click(Find<Button>(dialog, "PrivacyButton")), privacy =>
+                Program.Require(Find<TextBox>(privacy, "Body").Text.Contains("https://github.com/aki-sho/disk-space-analyzer/issues"),
+                    "feedback form opens the offline privacy policy"));
             Click(send);
             Program.Require(!send.IsEnabled && handler.Posts == 0, "empty report stays local");
             input.Text = "起動時に表示がずれます。";
@@ -170,8 +205,9 @@ internal static class UiChecks
         dialog.Width = dialog.MinWidth;
         dialog.Height = dialog.MinHeight;
         dialog.UpdateLayout();
+        Point sendEdge = send.TranslatePoint(new Point(send.ActualWidth, send.ActualHeight), dialog);
         Program.Require(input.ActualHeight > 70 && categories.ActualWidth > 300 &&
-            send.TranslatePoint(new Point(send.ActualWidth, send.ActualHeight), dialog).Y <= dialog.ActualHeight,
+            sendEdge.X <= dialog.ActualWidth && sendEdge.Y <= dialog.ActualHeight,
             $"{title} fits at minimum window size");
     }
 
@@ -204,7 +240,7 @@ internal static class UiChecks
             using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             var report = json.RootElement;
             Program.Require(report.EnumerateObject().Count() == 6 && report.GetProperty("type").GetString() == "bug" &&
-                report.GetProperty("softwareName").GetString() == "Disk Space Analyzer" && report.GetProperty("category").GetString() == "画面表示の不具合" &&
+                report.GetProperty("softwareName").GetString() == HelpTopics.ProductName && report.GetProperty("category").GetString() == "画面表示の不具合" &&
                 report.GetProperty("version").GetString() == HelpTopics.Version && report.GetProperty("environment").GetString()!.Contains("ポータブル版") &&
                 report.GetProperty("message").GetString() == "起動時に表示がずれます。", "report POST sends only the documented data");
             return ++Posts == 1 ? await FirstResult.Task.WaitAsync(cancellationToken) : new(HttpStatusCode.NoContent);
@@ -235,7 +271,14 @@ internal static class UiChecks
     {
         var element = (FrameworkElement)window.Content; element.UpdateLayout();
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth), (int)Math.Ceiling(element.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(element);
+        var drawing = new DrawingVisual();
+        var bounds = new Rect(element.RenderSize);
+        using (var canvas = drawing.RenderOpen())
+        {
+            canvas.DrawRectangle(window.Background, null, bounds);
+            canvas.DrawRectangle(new VisualBrush(element) { Viewbox = bounds, ViewboxUnits = BrushMappingMode.Absolute }, null, bounds);
+        }
+        bitmap.Render(drawing);
         var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(file); png.Save(stream);
     }
